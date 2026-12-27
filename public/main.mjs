@@ -1,4 +1,6 @@
 import { frames, rate, valid, timeline } from './cut.mjs'
+import { EditHistory, snapshot, split } from './history.mjs'
+let edits, saved
 const $ = (s) => document.getElementById(s)
 const video = $('player')
 const size = (n) =>
@@ -87,7 +89,7 @@ function button(label, title, fn) {
   b.onclick = fn
   return b
 }
-async function load(id = location.hash.slice(1)) {
+async function load(id = location.hash.slice(1), keepHistory = false) {
   const data = await api('library')
   projects = data.projects
   $('who').textContent = data.email
@@ -115,14 +117,14 @@ async function load(id = location.hash.slice(1)) {
     b.dataset.id = p.id
     $('list').append(b)
   }
-  openProject(projects.find((p) => p.id === id) || projects[0])
+  openProject(projects.find((p) => p.id === id) || projects[0], keepHistory)
 }
-function openProject(p) {
-  video.pause()
-  playing = -1
-  selected = 0
+function openProject(p, keepHistory = false) {
+  stop()
+  const keep = keepHistory && p && current?.id === p.id && snapshot(p) === snapshot(current)
+  if (!keep) selected = 0
   dirty = false
-  previewID++
+  if (!keep) previewID++
   current = p ? structuredClone(p) : null
   $('edit').hidden = $('deliver').hidden = !p
   $('empty').hidden = !!p
@@ -133,11 +135,13 @@ function openProject(p) {
     video.load()
     return
   }
+  if (!keep) edits = new EditHistory(p)
+  saved = snapshot(p)
   $('name').value = p.name
   $('mute').checked = video.muted = p.mute
   $('rev').textContent = `v${p.rev}`
   $('rev').title = 'Last edit: ' + p.editor
-  $('source').href = video.src = `/api/${p.id}/source.mp4`
+  $('source').href = `/api/${p.id}/source.mp4`
   $('timeline').href = `/api/${p.id}/edit.json`
   $('seek').max = p.length - 1
   $('dimensions').textContent = `${p.size.join(' × ')} · ${rate} fps timeline`
@@ -151,15 +155,34 @@ function openProject(p) {
     info.textContent = new Date(r.created).toLocaleString()
     a.title = r.by
     a.append(info)
-    $('versions').append(a)
+    const row = document.createElement('div')
+    row.className = 'row'
+    const preview = button('Watch', `Watch version ${r.rev}`, () => {
+      stop()
+      $('reviewTitle').textContent = `${p.name} · v${r.rev}`
+      $('exportPlayer').src = a.href
+      $('review').showModal()
+      $('exportPlayer')
+        .play()
+        .catch(() => {})
+    })
+    row.append(a, preview)
+    $('versions').append(row)
   }
+  update(false)
+  if (keep) return
   const strip = $('strip')
   strip.getContext('2d').clearRect(0, 0, strip.width, strip.height)
   video.onloadedmetadata = () => {
     video.currentTime = p.cuts[0][0] / rate
     drawStrip(video.src, previewID)
   }
-  update(false)
+  video.src = $('source').href
+}
+$('back').onclick = () => $('review').close()
+$('review').onclose = () => {
+  $('exportPlayer').removeAttribute('src')
+  $('exportPlayer').load()
 }
 async function drawStrip(src, id) {
   const v = document.createElement('video'),
@@ -186,28 +209,30 @@ async function drawStrip(src, id) {
     v.load()
   }
 }
-function mark() {
-  dirty = true
-  $('save').disabled = false
-  $('save').textContent = 'Save'
-  $('timeline').hidden = true
-}
-function update(change = true) {
-  if (change) mark()
+function updateControls() {
+  dirty = snapshot(current) !== saved
+  $('undo').disabled = !edits.canUndo
+  $('redo').disabled = !edits.canRedo
   $('save').disabled = !dirty
   $('save').textContent = dirty ? 'Save' : 'Saved'
   $('timeline').hidden = dirty
+}
+function update(change = true) {
+  if (change) edits.record(current, selected)
+  edits.select(selected)
+  updateControls()
   const p = current,
     [a, b] = p.cuts[selected]
   $('duration').textContent = time(frames(p)) + ' · 30 fps'
   $('selection').style.left = (100 * a) / p.length + '%'
   $('selection').style.width = (100 * (b - a)) / p.length + '%'
   $('cuts').replaceChildren()
+  $('sequence').replaceChildren()
   p.cuts.forEach(([start, end], i) => {
     const row = document.createElement('div')
     row.className = 'cut' + (i === selected ? ' active' : '')
     const select = button(
-      `${i + 1}    ${time(start)} – ${time(end)}`,
+      `${i + 1}    ${time(start)} → ${time(end)}`,
       `Select cut ${i + 1}`,
       () => {
         stop()
@@ -216,6 +241,10 @@ function update(change = true) {
         update(false)
       },
     )
+    const block = button(String(i + 1), `Jump to cut ${i + 1}`, select.onclick)
+    block.style.flex = `${end - start} 1 0`
+    block.setAttribute('aria-pressed', String(i === selected))
+    $('sequence').append(block)
     const duration = document.createElement('span')
     duration.textContent = ((end - start) / rate).toFixed(2) + 's'
     row.append(select, duration)
@@ -310,19 +339,76 @@ $('insert').onclick = () => {
 }
 $('name').oninput = () => {
   current.name = $('name').value
-  mark()
+  updateControls()
+}
+$('name').onchange = () => {
+  edits.record(current, selected)
+  updateControls()
 }
 $('mute').onchange = () => {
   current.mute = video.muted = $('mute').checked
-  mark()
+  update()
 }
+function restore(step) {
+  const entry = edits.move(step)
+  if (!entry) return
+  stop()
+  Object.assign(current, entry.project)
+  selected = entry.selected
+  $('name').value = current.name
+  $('mute').checked = video.muted = current.mute
+  video.currentTime = current.cuts[selected][0] / rate
+  update(false)
+}
+$('undo').onclick = () => restore(-1)
+$('redo').onclick = () => restore(1)
+$('split').onclick = () => {
+  stop()
+  if (current.cuts.length >= 256) return notify('Maximum 256 cuts.')
+  if (!split(current.cuts, selected, at()))
+    return notify('Move the playhead inside the selected cut.')
+  selected++
+  update()
+}
+$('duplicate').onclick = () => {
+  stop()
+  if (current.cuts.length >= 256) return notify('Maximum 256 cuts.')
+  const copy = [...current.cuts[selected]]
+  current.cuts.splice(++selected, 0, copy)
+  video.currentTime = copy[0] / rate
+  update()
+}
+function step(n) {
+  stop()
+  video.currentTime = Math.min(current.length - 1, Math.max(0, at() + n)) / rate
+}
+$('prev').onclick = () => step(-1)
+$('next').onclick = () => step(1)
+document.addEventListener('keydown', (e) => {
+  if (
+    !current ||
+    busy ||
+    e.altKey ||
+    document.querySelector('dialog[open]') ||
+    e.target.matches('input:not([type=range]),select,textarea,video,[contenteditable]')
+  )
+    return
+  const key = e.key.toLowerCase()
+  const id =
+    e.ctrlKey || e.metaKey
+      ? { z: e.shiftKey ? 'redo' : 'undo', y: 'redo', d: 'duplicate' }[key]
+      : { s: 'split', i: 'in', o: 'out', arrowleft: 'prev', arrowright: 'next' }[key]
+  if (!id) return
+  e.preventDefault()
+  if (!e.repeat || id === 'prev' || id === 'next') $(id).click()
+})
 async function save() {
   if (!valid(current)) throw Error('Check the project name and cut lengths (maximum 6 hours).')
   if (dirty) {
     const { id, rev, cuts, mute, name } = current
     await api('edit/' + id, 'PUT', { rev, cuts, mute, name })
     dirty = false
-    await load(id)
+    await load(id, true)
   }
 }
 $('save').onclick = action(save)
@@ -481,7 +567,7 @@ $('render').onclick = action(async () => {
   $('rescue').href = localCopy = URL.createObjectURL(out)
   $('rescue').hidden = false
   await upload(out, {}, p.id, p.rev)
-  await load(p.id)
+  await load(p.id, true)
   notify('Export saved to Versions.')
 })
 $('remove').onclick = action(async () => {

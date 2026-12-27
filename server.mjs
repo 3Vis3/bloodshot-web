@@ -116,6 +116,7 @@ const assets = new Map([
   ['/style.css', 'public/style.css'],
   ['/main.mjs', 'public/main.mjs'],
   ['/cut.mjs', 'public/cut.mjs'],
+  ['/history.mjs', 'public/history.mjs'],
   ['/render.mjs', 'public/render.mjs'],
   ['/media.mjs', 'node_modules/mediabunny/dist/bundles/mediabunny.min.mjs'],
 ])

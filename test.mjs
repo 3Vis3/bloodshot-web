@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { EditHistory, split } from './public/history.mjs'
 import assert from 'node:assert/strict'
 import { timeline, valid } from './public/cut.mjs'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -123,4 +124,27 @@ test('team mode requires signed identity even on the origin', async () => {
     }
     rmSync(root, { recursive: true, force: true })
   }
+})
+test('splitting preserves the frame count and excludes both endpoints', () => {
+  const cuts = [[12, 72]]
+  for (const frame of [0, 12, 12.5, 72, 73]) assert.equal(split(cuts, 0, frame), false)
+  assert.equal(split(cuts, 0, 37), true)
+  assert.deepEqual(cuts, [
+    [12, 37],
+    [37, 72],
+  ])
+})
+test('undo restores selections without rewinding server revisions', () => {
+  const p = { cuts: [[1, 40]], name: 'Example', mute: false, rev: 4 }
+  const h = new EditHistory(p)
+  split(p.cuts, 0, 12)
+  h.record(p, 1)
+  p.rev++
+  Object.assign(p, h.move(-1).project)
+  assert.deepEqual(p.cuts, [[1, 40]])
+  assert.equal(p.rev, 5)
+  assert.equal(h.move(1).selected, 1)
+  h.move(-1)
+  h.record({ ...p, mute: true }, 0)
+  assert.equal(h.canRedo, false)
 })

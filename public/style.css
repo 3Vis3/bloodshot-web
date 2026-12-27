@@ -450,3 +450,60 @@ dialog::backdrop {
     font-size: 16px;
   }
 }
+#sequence {
+  display: flex;
+  gap: 3px;
+  overflow-x: auto;
+  padding: 4px 0 10px;
+}
+#sequence button {
+  min-width: 30px;
+  padding: 4px;
+  color: var(--ice);
+  background: #243941;
+  border-color: #456771;
+  font: 13px monospace;
+}
+#sequence button[aria-pressed='true'] {
+  color: #241b15;
+  background: var(--key);
+  border-color: var(--key);
+}
+.transport button {
+  padding: 0 10px;
+  font-size: 19px;
+}
+.tools {
+  flex-wrap: wrap;
+  gap: 7px;
+}
+#review {
+  width: min(900px, 92vw);
+  max-width: 92vw;
+}
+#review video {
+  margin-top: 15px;
+  height: min(65vh, 54vw);
+}
+#versions .row {
+  align-items: start;
+}
+#versions button {
+  font-size: 13px;
+  padding: 4px 7px;
+}
+@media (max-width: 700px) {
+  #edit > .row:first-child {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  #edit #name {
+    flex-basis: 100%;
+  }
+  .transport #dimensions {
+    font-size: 11px;
+  }
+  .transport {
+    gap: 5px;
+  }
+}
