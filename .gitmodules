@@ -1,0 +1,4 @@
+[submodule "upstream/bloodshot"]
+	path = upstream/bloodshot
+	url = https://github.com/anomalyco/bloodshot.git
+	branch = dev

@@ -15,17 +15,20 @@ import {
 import { pipeline } from 'node:stream/promises'
 import { tmpdir } from 'node:os'
 import { join, isAbsolute } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { randomBytes } from 'node:crypto'
 
 const win = process.platform === 'win32'
-const executable = process.argv[2]
+const executable =
+  process.argv[2] ||
+  fileURLToPath(new URL(`./upstream/bloodshot/target/project${win ? '.exe' : ''}`, import.meta.url))
 if (
   !executable ||
   !isAbsolute(executable) ||
   !existsSync(executable) ||
   (win && !executable.endsWith('.exe'))
 ) {
-  console.error('Pass the absolute path to the Bloodshot project executable.')
+  console.error('Build the pinned Bloodshot project tool or pass its absolute path. See README.md.')
   process.exit(1)
 }
 const allowed = process.argv[3] || 'http://127.0.0.1:17923'
@@ -91,21 +94,36 @@ const server = createServer({ requestTimeout: 300000 }, async (req, res) => {
     )
     if (res.destroyed) return
     writeFileSync(edit, JSON.stringify(timeline(p)))
+    async function run(args) {
+      job = spawn(executable, args, {
+        cwd: dir,
+        shell: false,
+        windowsHide: true,
+        timeout: 3600000,
+        stdio: ['ignore', 'ignore', 'inherit'],
+      })
+      await new Promise((ok, fail) => {
+        job.once('error', fail)
+        job.once('close', (code) => (code === 0 ? ok() : fail(Error('Bloodshot exited ' + code))))
+      })
+    }
+    // Bloodshot owns the project format. Let the installed build check every edit.
+    try {
+      await run(['validate', edit])
+    } catch (error) {
+      console.error(error.message)
+      return res
+        .writeHead(422)
+        .end(
+          'Bloodshot could not validate this timeline. Check the source and the project tool version.',
+        )
+    }
+    if (res.destroyed) return
     const args = ['render', edit, '-o', out]
     if (process.platform === 'darwin')
       args.push('--engine', 'metal', '--codec', 'h264_videotoolbox')
     console.log(`Rendering ${frames(p)} frames in Bloodshot…`)
-    job = spawn(executable, args, {
-      cwd: dir,
-      shell: false,
-      windowsHide: true,
-      timeout: 3600000,
-      stdio: ['ignore', 'ignore', 'inherit'],
-    })
-    await new Promise((ok, fail) => {
-      job.once('error', fail)
-      job.once('close', (code) => (code === 0 ? ok() : fail(Error('Bloodshot exited ' + code))))
-    })
+    await run(args)
     res.writeHead(200, { 'Content-Length': statSync(out).size, 'Content-Type': 'video/mp4' })
     await pipeline(createReadStream(out), res)
     console.log('Render complete.')

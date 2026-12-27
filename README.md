@@ -37,15 +37,35 @@ Use the arrow keys to step one frame. `I` sets the start of a cut and `O` sets i
 
 Save the project and download `source.mp4` and `edit.json` into the same directory. You can edit the JSON in another tool and choose **Load edited timeline** to bring it back. The importer expects the same dimensions, source name and consecutive clips on track 0. Keep projects with effects or additional tracks in Bloodshot.
 
-For native rendering, build Bloodshot's `project` executable separately. Run this from the web editor checkout on the computer with the browser:
+Browser export uses Mediabunny. Choose **Native Bloodshot** to validate and render the timeline with Bloodshot itself. The editor tracks the official source in an optional [Git submodule](upstream/bloodshot).
+
+On Apple Silicon, install the [upstream prerequisites](https://github.com/anomalyco/bloodshot/blob/dev/docs/setup.md). From the editor checkout on the computer running your browser:
+
+```sh
+git submodule update --init --depth 1 upstream/bloodshot
+cd upstream/bloodshot
+./scripts/bloodshot setup
+./scripts/bloodshot project --help
+./scripts/bloodshot warmup
+cd ../..
+npm run renderer
+```
+
+If you already have a working build, you can point the helper at it instead:
 
 ```sh
 npm run renderer -- /absolute/path/to/bloodshot/target/project
 ```
 
-Choose **Native Bloodshot** and allow local network access if prompted. The helper listens on `127.0.0.1:17924`. Stop it with `Ctrl+C` when you're done. Only render footage you trust.
+Allow local network access if prompted. The helper listens on `127.0.0.1:17924`. Stop it with `Ctrl+C` when you're done. Only render footage you trust.
 
-Tested in Chrome on macOS and with Bloodshot [fa47898](https://github.com/anomalyco/bloodshot/commit/fa47898) on Apple Silicon. Windows native rendering is experimental. We haven't tested the editor on a Windows PC yet.
+Tested in Chrome on macOS with Bloodshot on Apple Silicon. Windows native rendering is experimental. We haven't tested the editor on a Windows PC yet.
+
+## Follow upstream changes
+
+Dependabot checks Bloodshot's `dev` branch every Monday and proposes a new pin when the branch advances. On public repositories the compatibility workflow builds that revision and checks sample timelines with `project validate`. To run the same check locally, install FFmpeg, build the pinned tool and run `npm run test:upstream`.
+
+Review the upstream changes before merging. After pulling a new pin, repeat the submodule update and build steps above. Updating the pin doesn't replace an installed binary. New effects and editing controls may need work in the web interface.
 
 ## Limits
 

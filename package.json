@@ -11,6 +11,7 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test test.mjs",
+    "test:upstream": "node check-upstream.mjs",
     "renderer": "node native.mjs"
   },
   "dependencies": {
