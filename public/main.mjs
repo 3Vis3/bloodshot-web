@@ -167,6 +167,15 @@ function openProject(p, keepHistory = false) {
         .catch(() => {})
     })
     row.append(a, preview)
+    const restore = button(
+      'Restore',
+      `Restore cuts and audio from v${r.rev}`,
+      action(async () => {
+        applyTimeline(await api(`${p.id}/v${r.rev}.json`))
+        notify(`Loaded v${r.rev}. Undo to go back, or save to keep these cuts.`)
+      }),
+    )
+    row.append(restore)
     $('versions').append(row)
   }
   update(false)
@@ -466,12 +475,14 @@ $('json').onchange = action(async (e) => {
   const f = e.target.files[0]
   e.target.value = ''
   if (!f || f.size > 100000) throw Error('Choose a timeline up to 100 KB.')
-  const x = JSON.parse(await f.text()),
-    p = {
-      ...current,
-      cuts: x.clips.map((c) => [c.in, c.in + c.duration]),
-      mute: x.clips[0]?.audio === false,
-    }
+  applyTimeline(JSON.parse(await f.text()))
+})
+function applyTimeline(x) {
+  const p = {
+    ...current,
+    cuts: x.clips.map((c) => [c.in, c.in + c.duration]),
+    mute: x.clips[0]?.audio === false,
+  }
   const ref = valid(p) && timeline(p)
   if (
     !ref ||
@@ -498,9 +509,10 @@ $('json').onchange = action(async (e) => {
   stop()
   current = p
   selected = 0
+  video.currentTime = p.cuts[0][0] / rate
   video.muted = $('mute').checked = p.mute
   update()
-})
+}
 async function nativeRender(p, signal) {
   const url = 'http://127.0.0.1:17924'
   let pair

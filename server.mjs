@@ -174,11 +174,18 @@ async function handle(req, res) {
           quota,
         })
       const hit = route.match(
-        /^\/api\/([a-f0-9-]{36})\/(source\.mp4|edit\.json|[a-f0-9-]{36}\.mp4)$/,
+        /^\/api\/([a-f0-9-]{36})\/(source\.mp4|edit\.json|v[1-9]\d{0,9}\.json|[a-f0-9-]{36}\.mp4)$/,
       )
       assert(hit && fs.existsSync(file(hit[1], 'project.json')), 404)
       const p = read(file(hit[1], 'project.json'))
       if (hit[2] === 'edit.json') return send(timeline(p))
+      if (hit[2].startsWith('v')) {
+        const rev = Number(hit[2].slice(1, -5))
+        if (rev === p.rev) return send(timeline(p))
+        const archived = file(p.id, hit[2])
+        assert(rev < p.rev && fs.existsSync(archived), 404, 'Revision unavailable.')
+        return send(read(archived))
+      }
       assert(hit[2] === 'source.mp4' || p.renders.some((r) => r.id + '.mp4' === hit[2]), 404)
       return media(req, res, file(p.id, hit[2]))
     }

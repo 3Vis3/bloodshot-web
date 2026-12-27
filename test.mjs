@@ -67,6 +67,12 @@ test('isolated library: origin, chunk order, byte ranges, conflicts and delete',
     assert.equal((await update()).status, 409)
     const lib = await (await api('library')).json()
     assert.equal(lib.projects[0].rev, 2)
+    assert.deepEqual(await api(`${p.id}/v1.json`).then((r) => r.json()), timeline(data))
+    assert.deepEqual(
+      await api(`${p.id}/v2.json`).then((r) => r.json()),
+      timeline({ ...data, mute: true }),
+    )
+    assert.equal((await api(`${p.id}/v3.json`)).status, 404)
     assert.equal(
       (await api('remove/' + p.id, 'DELETE', JSON.stringify(lib.projects[0]))).status,
       200,

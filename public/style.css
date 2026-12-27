@@ -487,6 +487,13 @@ dialog::backdrop {
 }
 #versions .row {
   align-items: start;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+#versions .row a {
+  flex-basis: 100%;
+  margin-bottom: 2px;
 }
 #versions button {
   font-size: 13px;
