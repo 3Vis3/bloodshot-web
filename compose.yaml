@@ -1,0 +1,18 @@
+services:
+  editor:
+    build: .
+    ports:
+      - "127.0.0.1:17923:17923"
+    volumes:
+      - library:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      - BS_TEAM
+      - BS_DOMAIN
+      - BS_AUD
+      - BS_OWNER
+      - BS_MEMBERS
+volumes:
+  library:

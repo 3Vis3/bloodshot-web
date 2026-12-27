@@ -1,0 +1,13 @@
+node_modules/
+data/
+private/
+*.local
+*.mp4
+*.mov
+*.part
+*.pem
+*.key
+*.log
+.env*
+members.json
+.DS_Store
